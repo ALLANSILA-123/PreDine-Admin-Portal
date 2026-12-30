@@ -1,11 +1,5 @@
 import { OrderStatus, PaymentGatewayId, StudentOrder } from '../types';
 
-// Fixed approximate rate for converting the original USD demo data.
-export const USD_TO_KSH_RATE = 130;
-
-export const usdToKsh = (value: number): number =>
-  Math.round(value * USD_TO_KSH_RATE);
-
 export const formatCurrency = (value: number): string => {
   return new Intl.NumberFormat('en-KE', {
     style: 'currency',
