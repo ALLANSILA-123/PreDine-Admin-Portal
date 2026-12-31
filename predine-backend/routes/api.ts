@@ -1,5 +1,8 @@
 import express from 'express';
 import type { ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { isProduction } from '../config/config';
 import { createAuthController } from '../controllers/authController';
 import { createGatewayController } from '../controllers/gatewayController';
 import { createMenuController } from '../controllers/menuController';
@@ -7,7 +10,26 @@ import { createOrderController } from '../controllers/orderController';
 import { requireAuth } from '../middleware/auth';
 import { Store } from '../models/store';
 
-export async function createApiRouter(storePath: string): Promise<express.Router> {
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many sign-in attempts. Try again later.' },
+});
+
+const registrationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Too many registration attempts. Try again later.' },
+});
+
+export async function createApi(storePath: string | undefined): Promise<{
+  router: express.Router;
+  close: () => Promise<void>;
+}> {
   const router = express.Router();
   const store = await Store.create(storePath);
   const auth = createAuthController(store);
@@ -15,11 +37,40 @@ export async function createApiRouter(storePath: string): Promise<express.Router
   const gateways = createGatewayController(store);
   const orders = createOrderController(store);
 
-  router.use(express.json({ limit: '2mb' }));
-  router.get('/health', (_request, response) => response.json({ status: 'ok' }));
+  router.use(helmet());
+  router.use(express.json({ limit: '100kb' }));
+  router.use((request, response, next) => {
+    const mutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method);
+    const origin = request.get('origin');
+    if (isProduction() && mutatingMethod && origin) {
+      try {
+        const parsedOrigin = new URL(origin);
+        if (
+          !['http:', 'https:'].includes(parsedOrigin.protocol)
+          || parsedOrigin.host !== request.get('host')
+        ) {
+          response.status(403).json({ error: 'Cross-origin requests are not allowed.' });
+          return;
+        }
+      } catch {
+        response.status(403).json({ error: 'Invalid request origin.' });
+        return;
+      }
+    }
+    next();
+  });
+  router.get('/health', async (_request, response) => {
+    try {
+      await store.ping();
+      response.json({ status: 'ok' });
+    } catch (error) {
+      console.error('PreDine database health check failed:', error);
+      response.status(503).json({ status: 'unavailable' });
+    }
+  });
 
-  router.post('/auth/register', auth.register);
-  router.post('/auth/login', auth.login);
+  router.post('/auth/register', registrationLimiter, auth.register);
+  router.post('/auth/login', loginLimiter, auth.login);
   router.post('/auth/logout', auth.logout);
   router.get('/auth/me', auth.me);
   router.put('/auth/profile', requireAuth(store), auth.updateProfile);
@@ -46,10 +97,14 @@ export async function createApiRouter(storePath: string): Promise<express.Router
       response.status(400).json({ error: 'Request body must be valid JSON.' });
       return;
     }
+    if (typeof error === 'object' && error !== null && 'type' in error && error.type === 'entity.too.large') {
+      response.status(413).json({ error: 'Request body is too large.' });
+      return;
+    }
     console.error('PreDine API error:', error);
     response.status(500).json({ error: 'An unexpected server error occurred.' });
   };
   router.use(handleErrors);
 
-  return router;
+  return { router, close: () => store.close() };
 }

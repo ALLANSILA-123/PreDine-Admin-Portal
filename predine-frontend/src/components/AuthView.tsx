@@ -11,6 +11,8 @@ interface AuthViewProps {
 
 const DEMO_EMAIL = 'dana.mercer@predine.ke';
 const DEMO_PASSWORD = 'PreDine@2026';
+const allowPublicRegistration =
+  import.meta.env.DEV || import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === 'true';
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -261,7 +263,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             </button>
           </form>
 
-          {mode === 'login' && (
+          {mode === 'login' && import.meta.env.DEV && (
             <button
               type="button"
               onClick={useDemoAccount}
@@ -272,14 +274,20 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
           )}
 
           <p className="mt-6 text-center text-[13px] text-[#64748B] dark:text-[#94A3B8]">
-            {mode === 'login' ? 'New diner administrator?' : 'Already registered?'}{' '}
-            <button
-              type="button"
-              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-              className="font-semibold text-[#0F766E] hover:underline dark:text-[#2DD4BF]"
-            >
-              {mode === 'login' ? 'Create an account' : 'Sign in'}
-            </button>
+            {allowPublicRegistration ? (
+              <>
+                {mode === 'login' ? 'New diner administrator?' : 'Already registered?'}{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+                  className="font-semibold text-[#0F766E] hover:underline dark:text-[#2DD4BF]"
+                >
+                  {mode === 'login' ? 'Create an account' : 'Sign in'}
+                </button>
+              </>
+            ) : (
+              'Contact your system administrator for an account.'
+            )}
           </p>
         </div>
       </section>

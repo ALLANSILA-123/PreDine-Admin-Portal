@@ -27,30 +27,16 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem("predine_theme");
-          var prefersDark =
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (saved === "dark" || (!saved && prefersDark)) {
-            document.documentElement.classList.add("dark");
-          } else {
-            document.documentElement.classList.remove("dark");
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js" defer></script>
   </head>
   <body
     class="bg-[#F6F7F8] text-[#111827] dark:bg-[#0C1116] dark:text-[#F1F5F9] antialiased"
   >
     <div id="root">
       <main
-        style="max-width: 640px; margin: 12vh auto; padding: 32px; font: 16px/1.6 system-ui, sans-serif; color: #1f2937;"
+        class="mx-auto my-[12vh] max-w-[640px] p-8 text-base leading-relaxed text-gray-800"
       >
-        <h1 style="margin: 0 0 12px; font-size: 28px;">Start PreDine with its app server</h1>
+        <h1 class="mb-3 text-[28px]">Start PreDine with its app server</h1>
         <p>
           Live Server cannot compile this app's TypeScript or provide its backend API.
           Open a terminal in the project folder, run <code>npm run dev</code>, then visit

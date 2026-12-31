@@ -54,7 +54,32 @@ export function createMenuController(store: Store) {
       response.status(404).json({ error: 'Menu item not found.' });
       return;
     }
-    Object.assign(item, request.body);
+    const updates: unknown = request.body;
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+      response.status(400).json({ error: 'Menu item changes must be an object.' });
+      return;
+    }
+    const fields = Object.keys(updates);
+    if (
+      fields.length === 0
+      || fields.some((field) => !['available', 'stock'].includes(field))
+    ) {
+      response.status(400).json({ error: 'Only availability and stock can be changed here.' });
+      return;
+    }
+    const patch = updates as Record<string, unknown>;
+    if ('available' in patch && typeof patch.available !== 'boolean') {
+      response.status(400).json({ error: 'available must be a boolean.' });
+      return;
+    }
+    if (
+      'stock' in patch
+      && (typeof patch.stock !== 'number' || !Number.isInteger(patch.stock) || patch.stock < 0)
+    ) {
+      response.status(400).json({ error: 'stock must be a non-negative integer.' });
+      return;
+    }
+    Object.assign(item, patch);
     item.hall = 'Main Cafeteria';
     await store.save();
     response.json(item);

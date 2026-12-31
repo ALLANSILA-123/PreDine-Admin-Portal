@@ -7,6 +7,9 @@ import {
   setSessionCookie,
 } from '../middleware/auth';
 import {
+  isPublicRegistrationEnabled,
+} from '../config/config';
+import {
   Store,
   createPasswordCredentials,
   verifyPassword,
@@ -18,6 +21,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function createAuthController(store: Store) {
   const register: RequestHandler = async (request, response, next) => {
     try {
+    if (!isPublicRegistrationEnabled()) {
+      response.status(403).json({ error: 'Public account registration is disabled.' });
+      return;
+    }
     const name = String(request.body?.name || '').trim();
     const email = String(request.body?.email || '').trim().toLowerCase();
     const password = String(request.body?.password || '');
@@ -43,7 +50,7 @@ export function createAuthController(store: Store) {
       email,
       role: 'Diner Administrator',
       location: 'Main Cafeteria',
-      ...createPasswordCredentials(password),
+      ...await createPasswordCredentials(password),
     };
     store.data.operators.push(operator);
     await store.save();
@@ -59,7 +66,7 @@ export function createAuthController(store: Store) {
     const email = String(request.body?.email || '').trim().toLowerCase();
     const password = String(request.body?.password || '');
     const operator = store.data.operators.find((item) => item.email.toLowerCase() === email);
-    if (!operator || !verifyPassword(password, operator)) {
+    if (!operator || !await verifyPassword(password, operator)) {
       response.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
@@ -121,7 +128,7 @@ export function createAuthController(store: Store) {
     operator.name = name;
     operator.email = email;
     operator.profileColor = String(request.body?.profileColor || operator.profileColor || '#EEF2F6');
-    if (password) Object.assign(operator, createPasswordCredentials(password));
+    if (password) Object.assign(operator, await createPasswordCredentials(password));
     await store.updateSessionEmail(oldEmail, email);
     await store.save();
     response.json(publicOperator(operator));

@@ -13,7 +13,7 @@ import type {
   PaymentGateway,
   StudentOrder,
 } from '../../predine-frontend/src/types';
-import { getMySqlConfig } from '../config/config';
+import { getMySqlConfig, isProduction } from '../config/config';
 
 export interface StoredOperator extends AuthenticatedOperator {
   passwordSalt: string;
@@ -27,14 +27,23 @@ export interface StoreData {
   gateways: PaymentGateway[];
 }
 
-export function createPasswordCredentials(password: string) {
+function derivePasswordHash(password: string, salt: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, (error, derivedKey) => {
+      if (error) reject(error);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+export async function createPasswordCredentials(password: string) {
   const passwordSalt = crypto.randomBytes(16).toString('hex');
-  const passwordHash = crypto.scryptSync(password, passwordSalt, 64).toString('hex');
+  const passwordHash = (await derivePasswordHash(password, passwordSalt)).toString('hex');
   return { passwordSalt, passwordHash };
 }
 
-export function verifyPassword(password: string, operator: StoredOperator): boolean {
-  const candidate = crypto.scryptSync(password, operator.passwordSalt, 64);
+export async function verifyPassword(password: string, operator: StoredOperator): Promise<boolean> {
+  const candidate = await derivePasswordHash(password, operator.passwordSalt);
   const stored = Buffer.from(operator.passwordHash, 'hex');
   return candidate.length === stored.length && crypto.timingSafeEqual(candidate, stored);
 }
@@ -44,7 +53,7 @@ export class Store {
   private readonly sessions = new Map<string, string>();
 
   private constructor(
-    private readonly filePath: string,
+    private readonly filePath: string | undefined,
     private readonly pool: Pool,
   ) {
     this.data = {
@@ -55,22 +64,32 @@ export class Store {
     };
   }
 
-  static async create(filePath: string): Promise<Store> {
+  static async create(filePath: string | undefined): Promise<Store> {
     const config = getMySqlConfig();
-    const admin = await mysql.createConnection({
-      host: config.host,
-      port: config.port,
-      user: config.user,
-      password: config.password,
-    });
-    const databaseName = config.database.replace(/[^a-zA-Z0-9_$]/g, '_');
-    await admin.query(`CREATE DATABASE IF NOT EXISTS \`${databaseName}\``);
-    await admin.end();
+    if (!isProduction()) {
+      const admin = await mysql.createConnection({
+        host: config.host,
+        port: config.port,
+        user: config.user,
+        password: config.password,
+      });
+      await admin.query(`CREATE DATABASE IF NOT EXISTS \`${config.database}\``);
+      await admin.end();
+    }
 
-    const pool = mysql.createPool({ ...config, database: databaseName, waitForConnections: true });
+    const pool = mysql.createPool({
+      ...config,
+      waitForConnections: true,
+      enableKeepAlive: true,
+    });
     const store = new Store(filePath, pool);
-    await store.initialize();
-    return store;
+    try {
+      await store.initialize();
+      return store;
+    } catch (error) {
+      await pool.end();
+      throw error;
+    }
   }
 
   private async initialize(): Promise<void> {
@@ -88,9 +107,21 @@ export class Store {
       CREATE TABLE IF NOT EXISTS sessions (
         token CHAR(64) PRIMARY KEY,
         email VARCHAR(255) NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP NULL
       )
     `);
+    const [sessionColumns] = await this.pool.query<RowDataPacket[]>(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sessions' AND COLUMN_NAME = 'expires_at'`,
+    );
+    if (sessionColumns.length === 0) {
+      await this.pool.query('ALTER TABLE sessions ADD COLUMN expires_at TIMESTAMP NULL');
+    }
+    await this.pool.query(
+      'UPDATE sessions SET expires_at = DATE_ADD(created_at, INTERVAL 12 HOUR) WHERE expires_at IS NULL',
+    );
+    await this.pool.query('DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP');
 
     const [rows] = await this.pool.query<RowDataPacket[]>(
       'SELECT operators, menu_items AS menuItems, orders, gateways FROM app_state WHERE id = 1',
@@ -101,12 +132,25 @@ export class Store {
       Object.assign(this.data, await this.loadLegacyData());
       await this.save();
     }
+    await this.rejectDemoCredentials();
 
     const [sessionRows] = await this.pool.query<RowDataPacket[]>(
-      'SELECT token, email FROM sessions',
+      'SELECT token, email FROM sessions WHERE expires_at > CURRENT_TIMESTAMP',
     );
     for (const session of sessionRows) {
       this.sessions.set(String(session.token), String(session.email));
+    }
+  }
+
+  private async rejectDemoCredentials(): Promise<void> {
+    if (!isProduction()) return;
+    const demoOperator = this.data.operators.find(
+      (operator) => operator.email.toLowerCase() === 'dana.mercer@predine.ke',
+    );
+    if (demoOperator && await verifyPassword('PreDine@2026', demoOperator)) {
+      throw new Error(
+        'The production database contains the default demo password. Change it before deploying.',
+      );
     }
   }
 
@@ -125,8 +169,10 @@ export class Store {
   }
 
   private async loadLegacyData(): Promise<StoreData> {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    if (fs.existsSync(this.filePath)) {
+    if (this.filePath) {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    }
+    if (this.filePath && fs.existsSync(this.filePath)) {
       const saved = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as StoreData;
       if (
         !Array.isArray(saved.operators)
@@ -138,13 +184,35 @@ export class Store {
       }
       return saved;
     }
+    if (isProduction()) {
+      const name = String(process.env.INITIAL_ADMIN_NAME || '').trim();
+      const email = String(process.env.INITIAL_ADMIN_EMAIL || '').trim().toLowerCase();
+      const password = String(process.env.INITIAL_ADMIN_PASSWORD || '');
+      if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 16) {
+        throw new Error(
+          'A new production database requires INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, and an INITIAL_ADMIN_PASSWORD of at least 16 characters.',
+        );
+      }
+      return {
+        operators: [{
+          name,
+          email,
+          role: 'Diner Administrator',
+          location: 'Main Cafeteria',
+          ...(await createPasswordCredentials(password)),
+        }],
+        menuItems: [],
+        orders: [],
+        gateways: [],
+      };
+    }
     return {
       operators: [{
         name: 'Dana Mercer',
         email: 'dana.mercer@predine.ke',
         role: 'Diner Administrator',
         location: 'Main Cafeteria',
-        ...createPasswordCredentials('PreDine@2026'),
+        ...(await createPasswordCredentials('PreDine@2026')),
       }],
       menuItems: INITIAL_MENU_ITEMS,
       orders: INITIAL_ORDERS,
@@ -172,7 +240,9 @@ export class Store {
   async createSession(email: string): Promise<string> {
     const token = crypto.randomBytes(32).toString('hex');
     await this.pool.query(
-      'INSERT INTO sessions (token, email) VALUES (?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email)',
+      `INSERT INTO sessions (token, email, expires_at)
+       VALUES (?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 12 HOUR))
+       ON DUPLICATE KEY UPDATE email = VALUES(email), expires_at = VALUES(expires_at)`,
       [token, email],
     );
     this.sessions.set(token, email);
@@ -198,5 +268,13 @@ export class Store {
         this.sessions.set(token, newEmail);
       }
     }
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+
+  async ping(): Promise<void> {
+    await this.pool.query('SELECT 1');
   }
 }
