@@ -16,7 +16,8 @@ import {
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function createAuthController(store: Store) {
-  const register: RequestHandler = (request, response) => {
+  const register: RequestHandler = async (request, response, next) => {
+    try {
     const name = String(request.body?.name || '').trim();
     const email = String(request.body?.email || '').trim().toLowerCase();
     const password = String(request.body?.password || '');
@@ -45,12 +46,16 @@ export function createAuthController(store: Store) {
       ...createPasswordCredentials(password),
     };
     store.data.operators.push(operator);
-    store.save();
-    setSessionCookie(response, store.createSession(email));
+    await store.save();
+    setSessionCookie(response, await store.createSession(email));
     response.status(201).json(publicOperator(operator));
+    } catch (error) {
+      next(error);
+    }
   };
 
-  const login: RequestHandler = (request, response) => {
+  const login: RequestHandler = async (request, response, next) => {
+    try {
     const email = String(request.body?.email || '').trim().toLowerCase();
     const password = String(request.body?.password || '');
     const operator = store.data.operators.find((item) => item.email.toLowerCase() === email);
@@ -58,19 +63,26 @@ export function createAuthController(store: Store) {
       response.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
-    setSessionCookie(response, store.createSession(email));
+    setSessionCookie(response, await store.createSession(email));
     response.json(publicOperator(operator));
+    } catch (error) {
+      next(error);
+    }
   };
 
-  const logout: RequestHandler = (request, response) => {
+  const logout: RequestHandler = async (request, response, next) => {
+    try {
     const token = request.headers.cookie
       ?.split(';')
       .map((part) => part.trim())
       .find((part) => part.startsWith('predine_session='))
       ?.slice('predine_session='.length);
-    if (token) store.deleteSession(decodeURIComponent(token));
+    if (token) await store.deleteSession(decodeURIComponent(token));
     clearSessionCookie(response);
     response.status(204).end();
+    } catch (error) {
+      next(error);
+    }
   };
 
   const me: RequestHandler = (request, response) => {
@@ -82,7 +94,8 @@ export function createAuthController(store: Store) {
     response.json(publicOperator(operator));
   };
 
-  const updateProfile: RequestHandler = (request, response) => {
+  const updateProfile: RequestHandler = async (request, response, next) => {
+    try {
     const operator = authenticatedOperator(response);
     const name = String(request.body?.name || '').trim();
     const email = String(request.body?.email || '').trim().toLowerCase();
@@ -109,9 +122,12 @@ export function createAuthController(store: Store) {
     operator.email = email;
     operator.profileColor = String(request.body?.profileColor || operator.profileColor || '#EEF2F6');
     if (password) Object.assign(operator, createPasswordCredentials(password));
-    store.updateSessionEmail(oldEmail, email);
-    store.save();
+    await store.updateSessionEmail(oldEmail, email);
+    await store.save();
     response.json(publicOperator(operator));
+    } catch (error) {
+      next(error);
+    }
   };
 
   return { register, login, logout, me, updateProfile };

@@ -7,9 +7,9 @@ import { createOrderController } from '../controllers/orderController';
 import { requireAuth } from '../middleware/auth';
 import { Store } from '../models/store';
 
-export function createApiRouter(storePath: string): express.Router {
+export async function createApiRouter(storePath: string): Promise<express.Router> {
   const router = express.Router();
-  const store = new Store(storePath);
+  const store = await Store.create(storePath);
   const auth = createAuthController(store);
   const menu = createMenuController(store);
   const gateways = createGatewayController(store);

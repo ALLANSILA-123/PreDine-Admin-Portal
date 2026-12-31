@@ -3,7 +3,8 @@ import type { MenuItem } from '../../predine-frontend/src/types';
 import { Store } from '../models/store';
 
 export function createMenuController(store: Store) {
-  const create: RequestHandler = (request, response) => {
+  const create: RequestHandler = async (request, response, next) => {
+    try {
     const item = request.body as MenuItem;
     if (!item || typeof item.id !== 'string' || !item.id || typeof item.name !== 'string' || !item.name.trim()) {
       response.status(400).json({ error: 'A menu item ID and name are required.' });
@@ -15,11 +16,15 @@ export function createMenuController(store: Store) {
     }
     const saved = { ...item, hall: 'Main Cafeteria' as const };
     store.data.menuItems.unshift(saved);
-    store.save();
+    await store.save();
     response.status(201).json(saved);
+    } catch (error) {
+      next(error);
+    }
   };
 
-  const replace: RequestHandler = (request, response) => {
+  const replace: RequestHandler = async (request, response, next) => {
+    try {
     const index = store.data.menuItems.findIndex((item) => item.id === request.params.id);
     if (index === -1) {
       response.status(404).json({ error: 'Menu item not found.' });
@@ -35,11 +40,15 @@ export function createMenuController(store: Store) {
       id: request.params.id,
       hall: 'Main Cafeteria',
     };
-    store.save();
+    await store.save();
     response.json(store.data.menuItems[index]);
+    } catch (error) {
+      next(error);
+    }
   };
 
-  const update: RequestHandler = (request, response) => {
+  const update: RequestHandler = async (request, response, next) => {
+    try {
     const item = store.data.menuItems.find((entry) => entry.id === request.params.id);
     if (!item) {
       response.status(404).json({ error: 'Menu item not found.' });
@@ -47,19 +56,26 @@ export function createMenuController(store: Store) {
     }
     Object.assign(item, request.body);
     item.hall = 'Main Cafeteria';
-    store.save();
+    await store.save();
     response.json(item);
+    } catch (error) {
+      next(error);
+    }
   };
 
-  const remove: RequestHandler = (request, response) => {
+  const remove: RequestHandler = async (request, response, next) => {
+    try {
     const index = store.data.menuItems.findIndex((item) => item.id === request.params.id);
     if (index === -1) {
       response.status(404).json({ error: 'Menu item not found.' });
       return;
     }
     const [removed] = store.data.menuItems.splice(index, 1);
-    store.save();
+    await store.save();
     response.json(removed);
+    } catch (error) {
+      next(error);
+    }
   };
 
   return { create, replace, update, remove };

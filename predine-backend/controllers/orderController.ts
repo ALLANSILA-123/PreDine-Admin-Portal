@@ -11,7 +11,8 @@ const orderStatuses: OrderStatus[] = [
 ];
 
 export function createOrderController(store: Store) {
-  const updateStatus: RequestHandler = (request, response) => {
+  const updateStatus: RequestHandler = async (request, response, next) => {
+    try {
     const order = store.data.orders.find((item) => item.id === request.params.id);
     if (!order) {
       response.status(404).json({ error: 'Order not found.' });
@@ -23,8 +24,11 @@ export function createOrderController(store: Store) {
       return;
     }
     order.status = status;
-    store.save();
+    await store.save();
     response.json(order);
+    } catch (error) {
+      next(error);
+    }
   };
 
   return { updateStatus };
