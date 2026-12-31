@@ -27,13 +27,18 @@ export function createAuthController(store: Store) {
     }
     const name = String(request.body?.name || '').trim();
     const email = String(request.body?.email || '').trim().toLowerCase();
+    const institutionName = String(request.body?.institutionName || '').trim();
     const password = String(request.body?.password || '');
-    if (name.length < 2) {
-      response.status(400).json({ error: 'Enter your full name.' });
+    if (name.length < 2 || name.length > 150) {
+      response.status(400).json({ error: 'Enter a full name of at most 150 characters.' });
       return;
     }
-    if (!emailPattern.test(email)) {
+    if (email.length > 255 || !emailPattern.test(email)) {
       response.status(400).json({ error: 'Enter a valid email address.' });
+      return;
+    }
+    if (institutionName.length < 2 || institutionName.length > 150) {
+      response.status(400).json({ error: 'Enter an institution name between 2 and 150 characters.' });
       return;
     }
     if (password.length < 8) {
@@ -50,6 +55,7 @@ export function createAuthController(store: Store) {
       email,
       role: 'Diner Administrator',
       location: 'Main Cafeteria',
+      institutionName,
       ...await createPasswordCredentials(password),
     };
     store.data.operators.push(operator);
@@ -106,13 +112,18 @@ export function createAuthController(store: Store) {
     const operator = authenticatedOperator(response);
     const name = String(request.body?.name || '').trim();
     const email = String(request.body?.email || '').trim().toLowerCase();
+    const institutionName = String(request.body?.institutionName || '').trim();
     const password = request.body?.password ? String(request.body.password) : '';
-    if (name.length < 2) {
-      response.status(400).json({ error: 'Enter a full name.' });
+    if (name.length < 2 || name.length > 150) {
+      response.status(400).json({ error: 'Enter a full name of at most 150 characters.' });
       return;
     }
-    if (!emailPattern.test(email)) {
+    if (email.length > 255 || !emailPattern.test(email)) {
       response.status(400).json({ error: 'Enter a valid email address.' });
+      return;
+    }
+    if (institutionName.length < 2 || institutionName.length > 150) {
+      response.status(400).json({ error: 'Enter an institution name between 2 and 150 characters.' });
       return;
     }
     if (password && password.length < 8) {
@@ -123,11 +134,24 @@ export function createAuthController(store: Store) {
       response.status(409).json({ error: 'An account already uses that email.' });
       return;
     }
+    let avatarUrl = operator.avatarUrl;
+    if (request.body?.avatarUrl !== undefined) {
+      if (request.body.avatarUrl === null || request.body.avatarUrl === '') {
+        avatarUrl = undefined;
+      } else if (typeof request.body.avatarUrl !== 'string' || !isAbsoluteHttpUrl(request.body.avatarUrl)) {
+        response.status(400).json({ error: 'Profile picture URL must be an absolute HTTP or HTTPS URL.' });
+        return;
+      } else {
+        avatarUrl = request.body.avatarUrl;
+      }
+    }
 
     const oldEmail = operator.email;
     operator.name = name;
     operator.email = email;
+    operator.institutionName = institutionName;
     operator.profileColor = String(request.body?.profileColor || operator.profileColor || '#EEF2F6');
+    operator.avatarUrl = avatarUrl;
     if (password) Object.assign(operator, await createPasswordCredentials(password));
     await store.updateSessionEmail(oldEmail, email);
     await store.save();
@@ -138,4 +162,14 @@ export function createAuthController(store: Store) {
   };
 
   return { register, login, logout, me, updateProfile };
+}
+
+function isAbsoluteHttpUrl(value: string): boolean {
+  if (value.length > 2048 || value.trim() !== value) return false;
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
 }

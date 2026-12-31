@@ -70,6 +70,7 @@ interface OrdersViewProps {
   gateways: PaymentGateway[];
   onSelectOrder: (order: StudentOrder) => void;
   onOpenReceipt: (order: StudentOrder) => void;
+  onUpdateStatus: (orderId: string, status: OrderStatus) => void;
   nowTs: number;
 }
 
@@ -87,6 +88,7 @@ export function OrdersView({
   gateways,
   onSelectOrder,
   onOpenReceipt,
+  onUpdateStatus,
   nowTs,
 }: OrdersViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
@@ -277,13 +279,24 @@ export function OrdersView({
                           <span className="font-mono text-[12px] font-medium text-[#111827] dark:text-[#F1F5F9] tabular-nums">
                             {formatCurrency(order.total)} · {GATEWAY_SHORT_LABELS[order.gatewayId]}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onOpenReceipt(order)}
-                            className="rounded-md border border-[#E5E7EB] dark:border-[#2A3644] bg-white dark:bg-[#0F151C] px-2.5 py-1.5 text-[12px] font-medium text-[#0F766E] dark:text-[#2DD4BF] hover:bg-[#F0FDFA] dark:hover:bg-[#102927]"
-                          >
-                            View Receipt
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            {meta.nextStatus && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateStatus(order.id, meta.nextStatus!)}
+                                className="rounded-md bg-[#0F766E] px-2.5 py-1.5 text-[12px] font-medium text-white"
+                              >
+                                {meta.nextLabel}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onOpenReceipt(order)}
+                              className="rounded-md border border-[#E5E7EB] dark:border-[#2A3644] bg-white dark:bg-[#0F151C] px-2.5 py-1.5 text-[12px] font-medium text-[#0F766E] dark:text-[#2DD4BF] hover:bg-[#F0FDFA] dark:hover:bg-[#102927]"
+                            >
+                              View
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))
@@ -373,6 +386,15 @@ export function OrdersView({
                           <span className={`text-[12px] font-semibold ${meta.textClass}`}>
                             {meta.label}
                           </span>
+                          {meta.nextStatus && (
+                            <button
+                              type="button"
+                              onClick={() => onUpdateStatus(order.id, meta.nextStatus!)}
+                              className="ml-2 rounded-md border border-[#0F766E]/30 px-2 py-1 text-[11px] font-medium text-[#0F766E] dark:text-[#2DD4BF]"
+                            >
+                              {meta.nextLabel}
+                            </button>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right font-mono font-medium text-[#111827] dark:text-[#F1F5F9] tabular-nums whitespace-nowrap">
                           {formatCurrency(order.total)}
@@ -403,12 +425,14 @@ interface OrderDetailDrawerProps {
   order: StudentOrder | null;
   onClose: () => void;
   onOpenReceipt: (order: StudentOrder) => void;
+  onUpdateStatus: (orderId: string, status: OrderStatus) => void;
 }
 
 export function OrderDetailDrawer({
   order,
   onClose,
   onOpenReceipt,
+  onUpdateStatus,
 }: OrderDetailDrawerProps) {
   if (!order) return null;
   const meta = ORDER_STATUS_META[order.status];
@@ -571,7 +595,16 @@ export function OrderDetailDrawer({
           </div>
         </div>
 
-        <div className="flex items-center justify-end px-6 py-4 border-t border-[#E5E7EB] dark:border-[#232E3B] no-print">
+        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-[#E5E7EB] dark:border-[#232E3B] no-print">
+          {meta.nextStatus && (
+            <button
+              type="button"
+              onClick={() => onUpdateStatus(order.id, meta.nextStatus!)}
+              className="flex h-10 items-center justify-center rounded-lg bg-[#0F766E] px-3.5 text-[13px] font-medium text-white"
+            >
+              {meta.nextLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onOpenReceipt(order)}

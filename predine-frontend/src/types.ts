@@ -2,6 +2,7 @@ export type NavView =
   | 'overview'
   | 'orders'
   | 'menu'
+  | 'students'
   | 'sales'
   | 'gateways';
 
@@ -12,16 +13,17 @@ export interface AuthenticatedOperator {
   email: string;
   role: 'Diner Administrator';
   location: DiningHall;
+  institutionName: string;
+  avatarUrl?: string;
   profileColor?: string;
 }
 
 export type MenuCategory =
-  | 'Hot Bowls'
-  | 'Grill'
   | 'Breakfast'
-  | 'Bakery & Flatbread'
-  | 'Beverages'
-  | 'Salads & Sides';
+  | 'Lunch'
+  | 'Supper'
+  | 'Snacks'
+  | 'Drinks';
 
 export type DietaryTag = 'Vegetarian' | 'Vegan' | 'Halal' | 'Gluten-Free' | 'Dairy-Free';
 
@@ -90,6 +92,27 @@ export interface StudentOrder {
   gatewayFee: number;
   prepMinutes: number;
   specialInstructions?: string;
+}
+
+export interface StudentAccount {
+  id: number;
+  username: string;
+  registrationNumber: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  orderCount: number;
+  totalSpent: number;
+  createdAt: string;
+}
+
+export interface StudentAccountInput {
+  username: string;
+  registrationNumber: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  password?: string;
 }
 
 export interface PaymentGateway {

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export function getPort(defaultPort: number): number {
   const value = Number(process.env.PORT || defaultPort);
@@ -7,6 +8,15 @@ export function getPort(defaultPort: number): number {
     throw new Error('PORT must be a valid TCP port.');
   }
   return value;
+}
+
+export function getCorsOrigins(): Set<string> {
+  return new Set(
+    (process.env.CORS_ORIGIN ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
 }
 
 export const port = getPort(3001);
@@ -81,4 +91,26 @@ export function getMySqlConfig() {
     ssl,
     connectionLimit,
   };
+}
+
+export function getUnicafeDatabaseName(): string {
+  const database = process.env.UNICAFE_DATABASE || 'unicafe';
+  if (!/^[a-zA-Z0-9_$]+$/.test(database)) {
+    throw new Error('UNICAFE_DATABASE may contain only letters, numbers, underscores, and dollar signs.');
+  }
+  return database;
+}
+
+export function getUploadsDirectory(): string {
+  return fileURLToPath(new URL('../uploads/', import.meta.url));
+}
+
+export function getUploadsPublicUrl(): string | undefined {
+  const configuredUrl = process.env.UPLOADS_PUBLIC_URL?.trim();
+  if (!configuredUrl) return undefined;
+  const url = new URL(configuredUrl);
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw new Error('UPLOADS_PUBLIC_URL must use HTTP or HTTPS.');
+  }
+  return url.origin;
 }

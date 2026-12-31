@@ -1,8 +1,10 @@
-import { LogOut, Menu, Moon, Plus, Sun } from 'lucide-react';
+import { LogOut, Menu, Moon, Plus, Sun, UserRound } from 'lucide-react';
 import { NavView } from '../types';
+import type { AuthenticatedOperator } from './AuthView';
 
 interface TopBarProps {
   activeView: NavView;
+  operator: AuthenticatedOperator;
   darkMode: boolean;
   onToggleDarkMode: () => void;
   onOpenMobileMenu: () => void;
@@ -14,17 +16,20 @@ const VIEW_TITLES: Record<NavView, string> = {
   overview: 'Overview',
   orders: 'Student Orders',
   menu: 'Menu Management',
+  students: 'Student Accounts',
   sales: 'Daily Sales Ledger',
   gateways: 'Payment Gateways',
 };
 
 const VIEW_ACTIONS: Partial<Record<NavView, string>> = {
   menu: 'Add Menu Item',
+  students: 'Add Student',
   sales: 'Export CSV',
 };
 
 export function TopBar({
   activeView,
+  operator,
   darkMode,
   onToggleDarkMode,
   onOpenMobileMenu,
@@ -48,7 +53,7 @@ export function TopBar({
 
         <div className="flex min-w-0 items-center gap-2 text-[14px]">
           <span className="hidden sm:inline text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap">
-            Main Cafeteria
+            {operator.institutionName || operator.location || 'Main Cafeteria'}
           </span>
           <span
             aria-hidden="true"
@@ -64,6 +69,19 @@ export function TopBar({
 
       {/* Right: Quick theme switch + Primary contextual action */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <div
+          title={operator.name}
+          aria-label={`${operator.name} profile picture`}
+          className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[#D7DEE8] text-[#64748B] dark:border-[#334155] dark:text-[#94A3B8]"
+          style={{ backgroundColor: operator.profileColor ?? '#EEF2F6' }}
+        >
+          {operator.avatarUrl ? (
+            <img src={operator.avatarUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <UserRound className="h-6 w-6" strokeWidth={1.8} />
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onToggleDarkMode}

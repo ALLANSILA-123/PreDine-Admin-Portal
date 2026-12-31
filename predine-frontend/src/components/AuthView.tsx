@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, LockKeyhole, Mail, MapPin, ShieldCheck, User } from 'lucide-react';
+import { Building2, Eye, EyeOff, LockKeyhole, Mail, MapPin, ShieldCheck, User } from 'lucide-react';
 import type { AuthenticatedOperator } from '../types';
 import { api } from '../api';
 
@@ -9,14 +9,13 @@ interface AuthViewProps {
   onAuthenticated: (operator: AuthenticatedOperator) => void;
 }
 
-const DEMO_EMAIL = 'dana.mercer@predine.ke';
-const DEMO_PASSWORD = 'PreDine@2026';
 const allowPublicRegistration =
   import.meta.env.DEV || import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === 'true';
 
 export function AuthView({ onAuthenticated }: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
+  const [institutionName, setInstitutionName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,12 +52,17 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
     setError('');
 
     const normalizedEmail = email.trim().toLowerCase();
+    const normalizedInstitutionName = institutionName.trim();
     if (name.trim().length < 2) {
       setError('Enter your full name.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError('Enter a valid email address.');
+      return;
+    }
+    if (normalizedInstitutionName.length < 2 || normalizedInstitutionName.length > 150) {
+      setError('Enter an institution name between 2 and 150 characters.');
       return;
     }
     if (password.length < 8) {
@@ -77,6 +81,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
         body: JSON.stringify({
           name: name.trim(),
           email: normalizedEmail,
+          institutionName: normalizedInstitutionName,
           password,
         }),
       });
@@ -93,11 +98,6 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
     setError('');
     setPassword('');
     setConfirmPassword('');
-  };
-
-  const useDemoAccount = () => {
-    setEmail(DEMO_EMAIL);
-    setPassword(DEMO_PASSWORD);
   };
 
   return (
@@ -159,7 +159,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
             <p className="mt-2 text-[14px] text-[#64748B] dark:text-[#94A3B8]">
               {mode === 'login'
                 ? 'Sign in to access the Main Cafeteria dashboard.'
-                : 'Register as a diner administrator for Main Cafeteria.'}
+                : 'Register as a diner administrator for your institution.'}
             </p>
           </div>
 
@@ -178,6 +178,25 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                     onChange={(event) => setName(event.target.value)}
                     placeholder="Dana Mercer"
                     autoComplete="name"
+                    maxLength={150}
+                    className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 pr-3 text-[14px] text-[#111827] outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 dark:border-[#2A3644] dark:bg-[#131A22] dark:text-[#F1F5F9]"
+                  />
+                </div>
+              </label>
+            )}
+
+            {mode === 'register' && (
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-[#334155] dark:text-[#CBD5E1]">Institution name</span>
+                <div className="relative">
+                  <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                  <input
+                    type="text"
+                    value={institutionName}
+                    onChange={(event) => setInstitutionName(event.target.value)}
+                    placeholder="Tharaka University"
+                    autoComplete="organization"
+                    maxLength={150}
                     className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 pr-3 text-[14px] text-[#111827] outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 dark:border-[#2A3644] dark:bg-[#131A22] dark:text-[#F1F5F9]"
                   />
                 </div>
@@ -194,6 +213,7 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="operator@predine.ke"
                   autoComplete="email"
+                  maxLength={255}
                   className="h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 pr-3 text-[14px] text-[#111827] outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20 dark:border-[#2A3644] dark:bg-[#131A22] dark:text-[#F1F5F9]"
                 />
               </div>
@@ -262,16 +282,6 @@ export function AuthView({ onAuthenticated }: AuthViewProps) {
                   : 'Create administrator account'}
             </button>
           </form>
-
-          {mode === 'login' && import.meta.env.DEV && (
-            <button
-              type="button"
-              onClick={useDemoAccount}
-              className="mt-3 h-10 w-full rounded-lg border border-[#E5E7EB] text-[13px] font-medium text-[#0F766E] hover:bg-[#F0FDFA] dark:border-[#2A3644] dark:text-[#2DD4BF] dark:hover:bg-[#102927]"
-            >
-              Fill demo administrator account
-            </button>
-          )}
 
           <p className="mt-6 text-center text-[13px] text-[#64748B] dark:text-[#94A3B8]">
             {allowPublicRegistration ? (

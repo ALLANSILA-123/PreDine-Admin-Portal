@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
   getMySqlConfig,
+  getCorsOrigins,
   getPort,
   getStorePath,
   getTrustProxyHops,
@@ -55,4 +56,12 @@ test('server port and trusted proxy hops reject invalid values', () => {
   assert.throws(() => getPort(3000), /valid TCP port/);
   process.env.TRUST_PROXY_HOPS = '-1';
   assert.throws(() => getTrustProxyHops(), /integer between 0 and 10/);
+});
+
+test('CORS origins are trimmed and split from the environment variable', () => {
+  process.env.CORS_ORIGIN = 'http://localhost:3000, http://172.32.186.14:3000,';
+  assert.deepEqual(
+    [...getCorsOrigins()],
+    ['http://localhost:3000', 'http://172.32.186.14:3000'],
+  );
 });

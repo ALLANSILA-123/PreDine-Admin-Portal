@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
+  Building2,
   ClipboardList,
   CreditCard,
+  ImagePlus,
   LayoutDashboard,
   Mail,
   Moon,
@@ -13,11 +15,12 @@ import {
   Sun,
   UtensilsCrossed,
   UserRound,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { NavView } from '../types';
 import type { AuthenticatedOperator } from './AuthView';
-import { api } from '../api';
+import { api, uploadProfileImage } from '../api';
 
 interface SidebarProps {
   activeView: NavView;
@@ -41,6 +44,7 @@ const NAV_ITEMS: {
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { id: 'orders', label: 'Orders', Icon: ClipboardList },
   { id: 'menu', label: 'Menu', Icon: UtensilsCrossed },
+  { id: 'students', label: 'Students', Icon: UsersRound },
   { id: 'sales', label: 'Daily Sales', Icon: BarChart3 },
   { id: 'gateways', label: 'Gateways', Icon: CreditCard },
 ];
@@ -62,7 +66,12 @@ export function Sidebar({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsName, setSettingsName] = useState(operator.name);
   const [settingsEmail, setSettingsEmail] = useState(operator.email);
+  const [settingsInstitutionName, setSettingsInstitutionName] = useState(
+    operator.institutionName || operator.location || 'Main Cafeteria',
+  );
   const [settingsPassword, setSettingsPassword] = useState('');
+  const [settingsAvatarUrl, setSettingsAvatarUrl] = useState(operator.avatarUrl ?? '');
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [profileColor, setProfileColor] = useState(operator.profileColor ?? '#EEF2F6');
   const [settingsError, setSettingsError] = useState('');
   const [settingsSaved, setSettingsSaved] = useState(false);
@@ -79,13 +88,17 @@ export function Sidebar({
   useEffect(() => {
     setSettingsName(operator.name);
     setSettingsEmail(operator.email);
+    setSettingsInstitutionName(operator.institutionName || operator.location || 'Main Cafeteria');
+    setSettingsAvatarUrl(operator.avatarUrl ?? '');
     setProfileColor(operator.profileColor ?? '#EEF2F6');
   }, [operator]);
 
   const openProfile = () => {
     setSettingsName(operator.name);
     setSettingsEmail(operator.email);
+    setSettingsInstitutionName(operator.institutionName || operator.location || 'Main Cafeteria');
     setSettingsPassword('');
+    setSettingsAvatarUrl(operator.avatarUrl ?? '');
     setProfileColor(operator.profileColor ?? '#EEF2F6');
     setSettingsError('');
     setSettingsSaved(false);
@@ -98,12 +111,17 @@ export function Sidebar({
 
     const name = settingsName.trim();
     const email = settingsEmail.trim().toLowerCase();
+    const institutionName = settingsInstitutionName.trim();
     if (name.length < 2) {
       setSettingsError('Enter a full name.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setSettingsError('Enter a valid email address.');
+      return;
+    }
+    if (institutionName.length < 2 || institutionName.length > 150) {
+      setSettingsError('Enter an institution name between 2 and 150 characters.');
       return;
     }
     if (settingsPassword && settingsPassword.length < 8) {
@@ -117,15 +135,17 @@ export function Sidebar({
         body: JSON.stringify({
           name,
           email,
+          institutionName,
           password: settingsPassword || undefined,
+          avatarUrl: settingsAvatarUrl || null,
           profileColor,
         }),
       });
       onUpdateOperator(updatedOperator);
       setSettingsPassword('');
       setSettingsSaved(true);
-    } catch {
-      setSettingsError('Could not save personal settings.');
+    } catch (error) {
+      setSettingsError(error instanceof Error ? error.message : 'Could not save personal settings.');
     }
   };
 
@@ -176,13 +196,18 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Main Cafeteria Location */}
+      {/* Institution */}
       <div className="px-4 pt-5 pb-3">
-        <p className="px-1 pb-1.5 text-[12px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-          Location
+        <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#64748B] dark:text-[#94A3B8]">
+          Institution
         </p>
-        <div className="w-full rounded-lg border border-[#E5E7EB] dark:border-[#2A3644] bg-[#F8FAFC] dark:bg-[#0F151C] px-3 py-2 text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9]">
-          {operator.location}
+        <div className="w-full rounded-lg border border-[#D5E7E4] bg-[#F0F8F7] px-3 py-2.5 dark:border-[#1C4945] dark:bg-[#102927]">
+          <p className="truncate text-[14px] font-semibold text-[#0F766E] dark:text-[#2DD4BF]">
+            {operator.institutionName || operator.location || 'Main Cafeteria'}
+          </p>
+          <p className="mt-0.5 truncate text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+            {operator.location}
+          </p>
         </div>
       </div>
 
@@ -267,10 +292,14 @@ export function Sidebar({
         >
           <span
             aria-label={`${operator.name} profile picture`}
-            className="flex h-9 w-9 shrink-0 items-end justify-center overflow-hidden rounded-full border border-[#D7DEE8] text-[#94A3B8] shadow-[0_3px_8px_rgba(15,23,42,0.12)] dark:border-[#334155] dark:text-[#64748B]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D7DEE8] text-[#94A3B8] shadow-[0_3px_8px_rgba(15,23,42,0.12)] dark:border-[#334155] dark:text-[#64748B]"
             style={{ backgroundColor: operator.profileColor ?? '#EEF2F6' }}
           >
-            <UserRound className="h-7 w-7 translate-y-1" strokeWidth={1.8} />
+            {operator.avatarUrl ? (
+              <img src={operator.avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <UserRound className="h-7 w-7" strokeWidth={1.8} />
+            )}
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-[#111827] dark:text-[#F1F5F9]">
@@ -324,20 +353,24 @@ export function Sidebar({
               <div className="flex items-center gap-4">
                 <span
                   aria-label={`${operator.name} profile picture`}
-                  className="flex h-14 w-14 shrink-0 items-end justify-center overflow-hidden rounded-full border border-[#D7DEE8] text-[#94A3B8] shadow-[0_6px_14px_rgba(15,23,42,0.16)] dark:border-[#334155] dark:text-[#64748B]"
+                  className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D7DEE8] text-[#94A3B8] shadow-[0_6px_14px_rgba(15,23,42,0.16)] dark:border-[#334155] dark:text-[#64748B]"
                   style={{ backgroundColor: profileColor }}
                 >
-                  <UserRound className="h-12 w-12 translate-y-2" strokeWidth={1.65} />
+                  {settingsAvatarUrl ? (
+                    <img src={settingsAvatarUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <UserRound className="h-12 w-12" strokeWidth={1.65} />
+                  )}
                 </span>
                 <div>
                   <h2
                     id="admin-profile-title"
                     className="font-display text-[18px] font-semibold text-[#111827] dark:text-[#F1F5F9]"
                   >
-                    {operator.name}
+                    Admin Profile
                   </h2>
                   <p className="mt-0.5 text-[13px] text-[#64748B] dark:text-[#94A3B8]">
-                    {operator.role}
+                    {operator.name}
                   </p>
                 </div>
               </div>
@@ -357,7 +390,17 @@ export function Sidebar({
                 <div>
                   <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Role</p>
                   <p className="text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9]">
-                    Dining Operations · View-only
+                    {operator.role}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-lg border border-[#E5E7EB] p-3 dark:border-[#232E3B]">
+                <Building2 className="h-5 w-5 shrink-0 text-[#0F766E] dark:text-[#2DD4BF]" />
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Institution</p>
+                  <p className="truncate text-[13px] font-medium text-[#111827] dark:text-[#F1F5F9]">
+                    {operator.institutionName || operator.location || 'Main Cafeteria'}
                   </p>
                 </div>
               </div>
@@ -422,6 +465,18 @@ export function Sidebar({
 
                   <label className="block">
                     <span className="mb-1 block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                      Institution name
+                    </span>
+                    <input
+                      value={settingsInstitutionName}
+                      maxLength={150}
+                      onChange={(event) => setSettingsInstitutionName(event.target.value)}
+                      className="h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-[13px] text-[#111827] outline-none focus:border-[#0F766E] dark:border-[#2A3644] dark:bg-[#0F151C] dark:text-[#F1F5F9]"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                       New password (optional)
                     </span>
                     <input
@@ -433,6 +488,40 @@ export function Sidebar({
                       className="h-9 w-full rounded-md border border-[#E5E7EB] bg-white px-3 text-[13px] text-[#111827] outline-none focus:border-[#0F766E] dark:border-[#2A3644] dark:bg-[#0F151C] dark:text-[#F1F5F9]"
                     />
                   </label>
+
+                  <div>
+                    <p className="mb-1 block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                      Profile picture
+                    </p>
+                    <label className={`inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md border border-[#E5E7EB] px-3 text-[12px] font-medium text-[#334155] dark:border-[#2A3644] dark:text-[#CBD5E1] ${avatarUploading ? 'opacity-60' : 'hover:bg-[#F8FAFC] dark:hover:bg-[#1A232E]'}`}>
+                      <ImagePlus className="h-4 w-4" />
+                      {avatarUploading ? 'Uploading...' : 'Choose image'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={avatarUploading}
+                        className="sr-only"
+                        onChange={async (event) => {
+                          const input = event.currentTarget;
+                          const file = input.files?.[0];
+                          if (!file) return;
+                          setAvatarUploading(true);
+                          setSettingsError('');
+                          try {
+                            setSettingsAvatarUrl(await uploadProfileImage(file));
+                          } catch (error) {
+                            setSettingsError(error instanceof Error ? error.message : 'Profile picture upload failed.');
+                          } finally {
+                            setAvatarUploading(false);
+                            input.value = '';
+                          }
+                        }}
+                      />
+                    </label>
+                    <p className="mt-1 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                      JPEG, PNG, or WebP · up to 5 MB
+                    </p>
+                  </div>
 
                   <div>
                     <p className="mb-2 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
@@ -470,7 +559,8 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={() => void savePersonalSettings()}
-                    className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] text-[13px] font-semibold text-white hover:bg-[#0D645D] dark:bg-[#14B8A6] dark:text-[#08201E] dark:hover:bg-[#2DD4BF]"
+                    disabled={avatarUploading}
+                    className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-[#0F766E] text-[13px] font-semibold text-white hover:bg-[#0D645D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#14B8A6] dark:text-[#08201E] dark:hover:bg-[#2DD4BF]"
                   >
                     <Save className="h-4 w-4" />
                     Save settings

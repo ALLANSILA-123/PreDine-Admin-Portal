@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { DietaryTag, DiningHall, MenuCategory, MenuItem } from '../types';
 import { formatCurrency } from '../utils/format';
-import { FoodVisual } from './FoodVisual';
+import { uploadMenuImage } from '../api';
+import { FoodVisual, resolveFoodImageUrl } from './FoodVisual';
 
 interface MenuViewProps {
   items: MenuItem[];
@@ -26,12 +27,11 @@ interface MenuViewProps {
 
 const CATEGORIES: ('All' | MenuCategory)[] = [
   'All',
-  'Hot Bowls',
-  'Grill',
   'Breakfast',
-  'Bakery & Flatbread',
-  'Beverages',
-  'Salads & Sides',
+  'Lunch',
+  'Supper',
+  'Snacks',
+  'Drinks',
 ];
 
 const DIETARY_OPTIONS: DietaryTag[] = [
@@ -435,7 +435,7 @@ function MenuItemModal({
   const [name, setName] = useState(initialItem?.name ?? '');
   const [sku, setSku] = useState(initialItem?.sku ?? '');
   const [category, setCategory] = useState<MenuCategory>(
-    initialItem?.category ?? 'Hot Bowls',
+    initialItem?.category ?? 'Breakfast',
   );
   const [description, setDescription] = useState(initialItem?.description ?? '');
   const [price, setPrice] = useState(initialItem?.price.toFixed(2) ?? '');
@@ -449,7 +449,11 @@ function MenuItemModal({
   const hall: DiningHall = 'Main Cafeteria';
   const [dietary, setDietary] = useState<DietaryTag[]>(initialItem?.dietary ?? []);
   const [available, setAvailable] = useState(initialItem?.available ?? true);
+  const [imageUrl, setImageUrl] = useState(initialItem?.imageUrl ?? '');
+  const [imagePreviewFailed, setImagePreviewFailed] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
   const [error, setError] = useState('');
+  const imagePreviewUrl = resolveFoodImageUrl(imageUrl);
 
   const toggleDietary = (tag: DietaryTag) => {
     setDietary((prev) =>
@@ -459,6 +463,7 @@ function MenuItemModal({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (imageUploading) return;
     const parsedPrice = parseFloat(price);
     const parsedCost = parseFloat(cost);
     const parsedStock = parseInt(stock, 10);
@@ -493,7 +498,7 @@ function MenuItemModal({
         station,
         hall,
         dietary,
-        imageUrl: initialItem?.imageUrl,
+        imageUrl: imageUrl.trim() || undefined,
         soldToday: initialItem?.soldToday ?? 0,
       },
       isNew,
@@ -621,6 +626,71 @@ function MenuItemModal({
             />
           </div>
 
+          <div>
+            <label
+              htmlFor="menu-item-image-url"
+              className="block text-[12px] font-medium text-[#525B68] dark:text-[#94A3B8] mb-1"
+            >
+              Image URL
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="menu-item-image-url"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                value={imageUrl}
+                onChange={(event) => {
+                  setImageUrl(event.target.value);
+                  setImagePreviewFailed(false);
+                  setError('');
+                }}
+                placeholder="https://... or /uploads/..."
+                className="h-10 min-w-0 flex-1 rounded-lg border border-[#E5E7EB] dark:border-[#2A3644] bg-white dark:bg-[#0F151C] px-3 text-[13px] text-[#111827] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/40"
+              />
+              <label className={`inline-flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E5E7EB] dark:border-[#2A3644] px-3 text-[13px] font-medium text-[#334155] dark:text-[#CBD5E1] ${imageUploading ? 'opacity-60' : 'hover:bg-[#F3F4F6] dark:hover:bg-[#1A232E]'}`}>
+                {imageUploading ? 'Uploading image...' : 'Choose Image File'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={imageUploading}
+                  className="sr-only"
+                  onChange={async (event) => {
+                    const input = event.currentTarget;
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    setImageUploading(true);
+                    setError('');
+                    try {
+                      setImageUrl(await uploadMenuImage(file));
+                      setImagePreviewFailed(false);
+                    } catch (uploadError) {
+                      setError(uploadError instanceof Error ? uploadError.message : 'Image upload failed.');
+                    } finally {
+                      setImageUploading(false);
+                      input.value = '';
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+              JPEG, PNG, or WebP · up to 5 MB
+            </p>
+            {imagePreviewUrl && !imagePreviewFailed ? (
+              <img
+                src={imagePreviewUrl}
+                alt={`${name || 'Menu item'} image preview`}
+                onError={() => setImagePreviewFailed(true)}
+                className="mt-2 h-28 w-40 rounded-lg border border-[#E5E7EB] object-cover dark:border-[#2A3644]"
+              />
+            ) : (
+              <div className="mt-2 flex h-28 w-40 items-center justify-center rounded-lg border border-dashed border-[#CBD5E1] text-[12px] text-[#64748B] dark:border-[#334155] dark:text-[#94A3B8]">
+                {imagePreviewFailed ? 'Image preview unavailable' : 'No image selected'}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div>
               <label className="block text-[12px] font-medium text-[#525B68] dark:text-[#94A3B8] mb-1">
@@ -745,6 +815,7 @@ function MenuItemModal({
             </button>
             <button
               type="submit"
+              disabled={imageUploading}
               className="h-10 rounded-lg bg-[#0F766E] px-5 text-[13px] font-semibold text-white hover:bg-[#0D645D] dark:bg-[#14B8A6] dark:text-[#08201E] dark:hover:bg-[#2DD4BF]"
             >
               {isNew ? 'Create Item' : 'Save Changes'}

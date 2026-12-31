@@ -37,6 +37,8 @@ export function publicOperator(operator: StoredOperator): AuthenticatedOperator 
     email: operator.email,
     role: operator.role,
     location: operator.location,
+    institutionName: operator.institutionName,
+    avatarUrl: operator.avatarUrl,
     profileColor: operator.profileColor,
   };
 }

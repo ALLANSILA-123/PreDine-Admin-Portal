@@ -10,14 +10,18 @@ import { OrderDetailDrawer, OrdersView, ReceiptModal } from './components/Orders
 import { OverviewView } from './components/OverviewView';
 import { SalesView } from './components/SalesView';
 import { Sidebar } from './components/Sidebar';
+import { StudentsView } from './components/StudentsView';
 import { ToastStack } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { AuthView, type AuthenticatedOperator } from './components/AuthView';
 import {
   MenuItem,
   NavView,
+  OrderStatus,
   PaymentGateway,
   PaymentGatewayId,
+  StudentAccount,
+  StudentAccountInput,
   StudentOrder,
   ToastMessage,
 } from './types';
@@ -29,6 +33,13 @@ import {
 import { api } from './api';
 
 const STORAGE_KEY_THEME = 'predine_theme';
+
+interface BootstrapState {
+  menuItems: MenuItem[];
+  orders: StudentOrder[];
+  students: StudentAccount[];
+  gateways: PaymentGateway[];
+}
 
 export default function App() {
   const [operator, setOperator] = useState<AuthenticatedOperator | null>(null);
@@ -48,11 +59,13 @@ export default function App() {
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<StudentOrder[]>([]);
+  const [students, setStudents] = useState<StudentAccount[]>([]);
   const [gateways, setGateways] = useState<PaymentGateway[]>([]);
 
   const [selectedOrder, setSelectedOrder] = useState<StudentOrder | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<StudentOrder | null>(null);
   const [createMenuModalOpen, setCreateMenuModalOpen] = useState(false);
+  const [createStudentModalOpen, setCreateStudentModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
@@ -63,14 +76,11 @@ export default function App() {
         const authenticated = await api<AuthenticatedOperator>('/api/auth/me');
         if (cancelled) return;
         setOperator(authenticated);
-        const state = await api<{
-          menuItems: MenuItem[];
-          orders: StudentOrder[];
-          gateways: PaymentGateway[];
-        }>('/api/bootstrap');
+        const state = await api<BootstrapState>('/api/bootstrap');
         if (!cancelled) {
           setMenuItems(state.menuItems);
           setOrders(state.orders);
+          setStudents(state.students);
           setGateways(state.gateways);
         }
       } catch {
@@ -83,6 +93,46 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!operator || bootstrapping) return;
+
+    let cancelled = false;
+    let refreshing = false;
+    const refresh = async () => {
+      if (cancelled || refreshing || document.visibilityState !== 'visible') return;
+      refreshing = true;
+      try {
+        const state = await api<BootstrapState>('/api/bootstrap');
+        if (cancelled) return;
+        setMenuItems(state.menuItems);
+        setOrders(state.orders);
+        setStudents(state.students);
+        setGateways(state.gateways);
+        setSelectedOrder((current) =>
+          current ? state.orders.find((order) => order.id === current.id) ?? current : null,
+        );
+        setReceiptOrder((current) =>
+          current ? state.orders.find((order) => order.id === current.id) ?? current : null,
+        );
+      } catch {
+        // Keep the last known state when a silent background refresh fails.
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const interval = window.setInterval(() => void refresh(), 6000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [operator, bootstrapping]);
 
   const pushToast = useCallback(
     (title: string, detail?: string, tone: ToastMessage['tone'] = 'info') => {
@@ -123,6 +173,7 @@ export default function App() {
         setSelectedOrder(null);
         setReceiptOrder(null);
         setCreateMenuModalOpen(false);
+        setCreateStudentModalOpen(false);
         setMobileMenuOpen(false);
       }
     };
@@ -224,6 +275,48 @@ export default function App() {
       );
   };
 
+  const handleCreateStudent = async (input: StudentAccountInput): Promise<StudentAccount> => {
+    const saved = await api<StudentAccount>('/api/students', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    setStudents((prev) => [saved, ...prev]);
+    pushToast('Student account created', saved.fullName, 'success');
+    return saved;
+  };
+
+  const handleUpdateStudent = async (
+    id: number,
+    input: StudentAccountInput,
+  ): Promise<StudentAccount> => {
+    const saved = await api<StudentAccount>(`/api/students/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+    setStudents((prev) => prev.map((student) => (student.id === saved.id ? saved : student)));
+    pushToast('Student account updated', saved.fullName, 'success');
+    return saved;
+  };
+
+  const handleDeleteStudent = async (id: number): Promise<void> => {
+    await api<void>(`/api/students/${id}`, { method: 'DELETE' });
+    setStudents((prev) => prev.filter((student) => student.id !== id));
+    pushToast('Student account deleted', undefined, 'warning');
+  };
+
+  const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
+    void api<StudentOrder>(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }).then((saved) => {
+      setOrders((prev) => prev.map((order) => (order.id === orderId ? saved : order)));
+      setSelectedOrder((current) => current?.id === orderId ? saved : current);
+      pushToast('Order status updated', `${saved.id} · ${saved.status}`, 'success');
+    }).catch((error) =>
+      pushToast('Could not update order', error instanceof Error ? error.message : undefined, 'danger'),
+    );
+  };
+
   const handleToggleGateway = (id: PaymentGatewayId) => {
     const target = gateways.find((gateway) => gateway.id === id);
     if (!target) return;
@@ -276,6 +369,8 @@ export default function App() {
   const handlePrimaryAction = () => {
     if (activeView === 'menu') {
       setCreateMenuModalOpen(true);
+    } else if (activeView === 'students') {
+      setCreateStudentModalOpen(true);
     } else if (activeView === 'sales') {
       exportOrdersToCsv(
         scopedOrders,
@@ -298,13 +393,10 @@ export default function App() {
       <AuthView
         onAuthenticated={(authenticated) => {
           setOperator(authenticated);
-          void api<{
-            menuItems: MenuItem[];
-            orders: StudentOrder[];
-            gateways: PaymentGateway[];
-          }>('/api/bootstrap').then((state) => {
+          void api<BootstrapState>('/api/bootstrap').then((state) => {
             setMenuItems(state.menuItems);
             setOrders(state.orders);
+            setStudents(state.students);
             setGateways(state.gateways);
           });
         }}
@@ -334,6 +426,7 @@ export default function App() {
       <div className="flex min-h-screen flex-col lg:pl-[248px]">
         <TopBar
           activeView={activeView}
+          operator={operator}
           darkMode={darkMode}
           onToggleDarkMode={() => setDarkMode((prev) => !prev)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -361,6 +454,7 @@ export default function App() {
               gateways={gateways}
               onSelectOrder={setSelectedOrder}
               onOpenReceipt={setReceiptOrder}
+              onUpdateStatus={handleUpdateOrderStatus}
               nowTs={nowTs}
             />
           )}
@@ -375,6 +469,18 @@ export default function App() {
               createModalOpen={createMenuModalOpen}
               onOpenCreateModal={() => setCreateMenuModalOpen(true)}
               onCloseCreateModal={() => setCreateMenuModalOpen(false)}
+            />
+          )}
+
+          {activeView === 'students' && (
+            <StudentsView
+              students={students}
+              createModalOpen={createStudentModalOpen}
+              onOpenCreateModal={() => setCreateStudentModalOpen(true)}
+              onCloseCreateModal={() => setCreateStudentModalOpen(false)}
+              onCreateStudent={handleCreateStudent}
+              onUpdateStudent={handleUpdateStudent}
+              onDeleteStudent={handleDeleteStudent}
             />
           )}
 
@@ -414,6 +520,7 @@ export default function App() {
           setSelectedOrder(null);
           setReceiptOrder(order);
         }}
+        onUpdateStatus={handleUpdateOrderStatus}
       />
 
       <ReceiptModal

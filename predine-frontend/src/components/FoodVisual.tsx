@@ -16,6 +16,25 @@ interface FoodVisualProps {
   className?: string;
 }
 
+export function resolveFoodImageUrl(imageUrl?: string): string | undefined {
+  const value = imageUrl?.trim();
+  if (!value) return undefined;
+  try {
+    const url = new URL(value, window.location.origin);
+    if (!['http:', 'https:'].includes(url.protocol)) return undefined;
+    if (url.pathname.startsWith('/uploads/')) {
+      if (value.startsWith('/') || ['localhost', '127.0.0.1'].includes(url.hostname)) {
+        url.protocol = 'http:';
+        url.hostname = window.location.hostname;
+        url.port = '3001';
+      }
+    }
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
 const CATEGORY_VISUALS: Record<
   MenuCategory,
   {
@@ -24,35 +43,30 @@ const CATEGORY_VISUALS: Record<
     Icon: typeof Utensils;
   }
 > = {
-  'Hot Bowls': {
+Breakfast: {
     bg: 'bg-[#EEF5F4] dark:bg-[#132624]',
     iconColor: 'text-[#0F766E] dark:text-[#2DD4BF]',
-    Icon: Utensils,
-  },
-  Grill: {
-    bg: 'bg-[#F7F1EB] dark:bg-[#271F17]',
-    iconColor: 'text-[#9A5B25] dark:text-[#E5A970]',
-    Icon: Flame,
-  },
-  Breakfast: {
-    bg: 'bg-[#F7F4EA] dark:bg-[#262216]',
-    iconColor: 'text-[#9B7523] dark:text-[#E3C16E]',
     Icon: Sunrise,
   },
-  'Bakery & Flatbread': {
-    bg: 'bg-[#F4F0F2] dark:bg-[#241E22]',
-    iconColor: 'text-[#7C4F60] dark:text-[#D1A2B4]',
-    Icon: Croissant,
+Lunch: {
+  bg: 'bg-[#F7F1EB] dark:bg-[#271F17]',
+  iconColor: 'text-[#9A5B25] dark:text-[#E5A970]',
+  Icon: Utensils,
   },
-  Beverages: {
+Supper: {
+  bg: 'bg-[#F4F0F2] dark:bg-[#241E22]',
+  iconColor: 'text-[#7C4F60] dark:text-[#D1A2B4]',
+  Icon: Utensils,
+},
+Snacks: {
+  bg: 'bg-[#EFF5F0] dark:bg-[#16241B]',
+  iconColor: 'text-[#2D6E48] dark:text-[#7AC698]',
+  Icon: Salad,
+},
+Drinks: {
     bg: 'bg-[#EEF3F6] dark:bg-[#16222B]',
     iconColor: 'text-[#2B627E] dark:text-[#7BB8D8]',
     Icon: Coffee,
-  },
-  'Salads & Sides': {
-    bg: 'bg-[#EFF5F0] dark:bg-[#16241B]',
-    iconColor: 'text-[#2D6E48] dark:text-[#7AC698]',
-    Icon: Salad,
   },
 };
 
@@ -62,11 +76,12 @@ export function FoodVisual({
   imageUrl,
   className = '',
 }: FoodVisualProps) {
-  const [failed, setFailed] = useState(false);
+  const resolvedImageUrl = resolveFoodImageUrl(imageUrl);
+  const [failedImageUrl, setFailedImageUrl] = useState<string>();
   const style = CATEGORY_VISUALS[category];
   const IconComponent = style.Icon;
 
-  if (!imageUrl || failed) {
+  if (!resolvedImageUrl || failedImageUrl === resolvedImageUrl) {
     return (
       <div
         className={`relative flex flex-col items-center justify-center overflow-hidden ${style.bg} ${className}`}
@@ -83,10 +98,11 @@ export function FoodVisual({
   return (
     <div className={`relative overflow-hidden bg-[#ECEEF0] dark:bg-[#1A2430] ${className}`}>
       <img
-        src={imageUrl}
+        key={resolvedImageUrl}
+        src={resolvedImageUrl}
         alt={name}
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setFailedImageUrl(resolvedImageUrl)}
         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
       />
     </div>

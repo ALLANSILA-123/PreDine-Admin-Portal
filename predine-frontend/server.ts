@@ -3,21 +3,23 @@ import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
-import { getPort, getStorePath, getTrustProxyHops } from '../predine-backend/config/config';
-import { createApi } from '../predine-backend/routes/api';
+import { getPort } from '../predine-backend/config/config';
 
 const app = express();
 const port = getPort(3000);
 const projectRoot = process.cwd();
-const storePath = getStorePath();
 
 async function start() {
-  const api = await createApi(storePath);
-  app.set('trust proxy', getTrustProxyHops());
   app.use(helmet({
-    contentSecurityPolicy: process.env.NODE_ENV === 'production' ? undefined : false,
+    contentSecurityPolicy: process.env.NODE_ENV === 'production'
+      ? {
+        directives: {
+          connectSrc: ["'self'", 'http://localhost:3001', 'http://172.32.186.14:3001'],
+          imgSrc: ["'self'", 'data:', 'https:', 'http://localhost:3001', 'http://172.32.186.14:3001'],
+        },
+      }
+      : false,
   }));
-  app.use('/api', api.router);
   let vite: Awaited<ReturnType<typeof createViteServer>> | undefined;
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.join(projectRoot, 'dist')));
@@ -43,11 +45,8 @@ async function start() {
     stopping = true;
     server.close((error) => {
       if (error) console.error('PreDine server shutdown error:', error);
-      void (async () => {
-        await vite?.close();
-        await api.close();
-      })().catch((closeError: unknown) => {
-        console.error('PreDine shutdown error:', closeError);
+      void vite?.close().catch((closeError: unknown) => {
+        console.error('PreDine frontend shutdown error:', closeError);
         process.exitCode = 1;
       });
     });
