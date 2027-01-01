@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
-import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { Store } from '../models/store';
+import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
 type VerificationBody =
   | {
@@ -32,6 +31,11 @@ export interface VerificationResult {
   body: VerificationBody;
 }
 
+export interface QrTicketStore {
+  getConnection(): Promise<PoolConnection>;
+  unicafeTable(table: string): string;
+}
+
 interface TicketRow extends RowDataPacket {
   ticket_id: number;
   order_id: number;
@@ -46,7 +50,7 @@ interface TicketRow extends RowDataPacket {
 }
 
 export async function verifyQrTicket(
-  store: Store,
+  store: QrTicketStore,
   token: string,
   operatorEmail: string,
 ): Promise<VerificationResult> {
@@ -89,7 +93,6 @@ export async function verifyQrTicket(
 
     const ticketQuery = `
       SELECT qt.id AS ticket_id, qt.order_id, qt.status AS ticket_status,
-             qt.expires_at,
              o.order_reference, o.status AS order_status,
              DATE_FORMAT(o.updated_at, '%Y-%m-%d %H:%i:%s') AS last_order_update,
              DATE_FORMAT(COALESCE(qt.served_at, o.updated_at), '%Y-%m-%d %H:%i:%s') AS served_at,

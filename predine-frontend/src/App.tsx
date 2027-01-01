@@ -9,6 +9,7 @@ import { MenuView } from './components/MenuView';
 import { OrderDetailDrawer, OrdersView, ReceiptModal } from './components/OrdersView';
 import { OverviewView } from './components/OverviewView';
 import { SalesView } from './components/SalesView';
+import { CounterView } from './components/CounterView';
 import { Sidebar } from './components/Sidebar';
 import { StudentsView } from './components/StudentsView';
 import { ToastStack } from './components/Toast';
@@ -42,6 +43,7 @@ interface BootstrapState {
 }
 
 export default function App() {
+  const isServingCounter = window.location.pathname.replace(/\/+$/, '') === '/counter';
   const [operator, setOperator] = useState<AuthenticatedOperator | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -68,6 +70,15 @@ export default function App() {
   const [createStudentModalOpen, setCreateStudentModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isServingCounter) return;
+    const previousTitle = document.title;
+    document.title = 'Serving Counter · PreDine';
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [isServingCounter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -402,6 +413,10 @@ export default function App() {
         }}
       />
     );
+  }
+
+  if (isServingCounter) {
+    return <CounterView operatorName={operator.name} />;
   }
 
   return (

@@ -1,4 +1,4 @@
-import { LogOut, Menu, Moon, Plus, Sun, UserRound } from 'lucide-react';
+import { LogOut, Menu, Moon, MonitorUp, Plus, Sun, UserRound } from 'lucide-react';
 import { NavView } from '../types';
 import type { AuthenticatedOperator } from './AuthView';
 
@@ -15,7 +15,6 @@ interface TopBarProps {
 const VIEW_TITLES: Record<NavView, string> = {
   overview: 'Overview',
   orders: 'Student Orders',
-  scan: 'Scan QR Ticket',
   menu: 'Menu Management',
   students: 'Student Accounts',
   sales: 'Daily Sales Ledger',
@@ -70,6 +69,16 @@ export function TopBar({
 
       {/* Right: Quick theme switch + Primary contextual action */}
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+        <a
+          href="/counter"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex h-10 items-center gap-2 rounded-lg bg-[#0F766E] px-2.5 text-[12px] font-semibold text-white hover:bg-[#0D645D] sm:px-4 sm:text-[13px] dark:bg-[#14B8A6] dark:text-[#08201E] dark:hover:bg-[#2DD4BF] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0F766E]"
+        >
+          <MonitorUp className="h-4 w-4" />
+          <span className="hidden sm:inline">Launch Serving Counter</span>
+          <span className="sm:hidden">Counter</span>
+        </a>
         <div
           title={operator.name}
           aria-label={`${operator.name} profile picture`}
