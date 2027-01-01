@@ -15,6 +15,7 @@ interface TopBarProps {
 const VIEW_TITLES: Record<NavView, string> = {
   overview: 'Overview',
   orders: 'Student Orders',
+  scan: 'Scan QR Ticket',
   menu: 'Menu Management',
   students: 'Student Accounts',
   sales: 'Daily Sales Ledger',

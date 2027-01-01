@@ -1,5 +1,16 @@
 const API_BASE_URL = `http://${window.location.hostname}:3001`;
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -26,14 +37,18 @@ export async function api<T>(
 
   const body: unknown = await response.json();
   if (!response.ok) {
-    const message =
-      typeof body === 'object'
-      && body !== null
-      && 'error' in body
-      && typeof body.error === 'string'
-        ? body.error
-        : `Request failed (${response.status})`;
-    throw new Error(message);
+    const message = typeof body === 'object' && body !== null
+      ? 'message' in body && typeof body.message === 'string'
+        ? body.message
+        : 'error' in body && typeof body.error === 'string'
+          ? body.error
+          : `Request failed (${response.status})`
+      : `Request failed (${response.status})`;
+    const code = typeof body === 'object' && body !== null && 'code' in body
+      && typeof body.code === 'string'
+      ? body.code
+      : undefined;
+    throw new ApiError(message, response.status, code);
   }
 
   return body as T;

@@ -1,6 +1,7 @@
 export type NavView =
   | 'overview'
   | 'orders'
+  | 'scan'
   | 'menu'
   | 'students'
   | 'sales'

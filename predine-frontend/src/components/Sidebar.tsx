@@ -10,6 +10,7 @@ import {
   Moon,
   MapPin,
   Palette,
+  QrCode,
   Save,
   ShieldCheck,
   Sun,
@@ -43,6 +44,7 @@ const NAV_ITEMS: {
 }[] = [
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
   { id: 'orders', label: 'Orders', Icon: ClipboardList },
+  { id: 'scan', label: 'Scan QR Ticket', Icon: QrCode },
   { id: 'menu', label: 'Menu', Icon: UtensilsCrossed },
   { id: 'students', label: 'Students', Icon: UsersRound },
   { id: 'sales', label: 'Daily Sales', Icon: BarChart3 },
@@ -230,7 +232,9 @@ export function Sidebar({
               type="button"
               onClick={() => handleNav(id)}
               className={`group flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] ${
-                isActive
+                id === 'scan'
+                  ? 'bg-[#0F766E] text-white hover:bg-[#0D645D] dark:bg-[#14B8A6] dark:text-[#08201E] dark:hover:bg-[#2DD4BF]'
+                  : isActive
                   ? 'bg-[#EEF6F5] text-[#0F766E] dark:bg-[#102927] dark:text-[#2DD4BF]'
                   : 'text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-[#94A3B8] dark:hover:bg-[#1A232E] dark:hover:text-[#F1F5F9]'
               }`}
@@ -238,7 +242,9 @@ export function Sidebar({
               <span className="flex items-center gap-3">
                 <Icon
                   className={`h-[18px] w-[18px] shrink-0 ${
-                    isActive
+                    id === 'scan'
+                      ? 'text-white dark:text-[#08201E]'
+                      : isActive
                       ? 'text-[#0F766E] dark:text-[#2DD4BF]'
                       : 'text-[#64748B] group-hover:text-[#334155] dark:text-[#64748B] dark:group-hover:text-[#CBD5E1]'
                   }`}
