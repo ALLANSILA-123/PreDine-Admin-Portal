@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, test } from 'node:test';
 import {
   getMySqlConfig,
@@ -6,6 +8,8 @@ import {
   getPort,
   getStorePath,
   getTrustProxyHops,
+  getUnifiedStaticDirectories,
+  isAllowedRequestOrigin,
   isPublicRegistrationEnabled,
 } from '../config/config';
 
@@ -64,4 +68,23 @@ test('CORS origins are trimmed and split from the environment variable', () => {
     [...getCorsOrigins()],
     ['http://localhost:3000', 'http://172.32.186.14:3000'],
   );
+});
+
+test('same-origin and configured frontend requests pass API origin checks', () => {
+  const allowed = new Set(['https://cafe.example']);
+  assert.equal(isAllowedRequestOrigin('https://admin.example', 'https://admin.example', allowed), true);
+  assert.equal(isAllowedRequestOrigin('https://cafe.example', 'https://admin.example', allowed), true);
+  assert.equal(isAllowedRequestOrigin('https://attacker.example', 'https://admin.example', allowed), false);
+});
+
+test('unified static defaults resolve from the standalone repository root', () => {
+  delete process.env.CAFE_FRONTEND_DIR;
+  delete process.env.PREDINE_FRONTEND_DIST;
+  delete process.env.LEGACY_CAFE_UPLOADS_DIR;
+  const repositoryRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+  assert.deepEqual(getUnifiedStaticDirectories(), {
+    cafeFrontend: path.resolve(repositoryRoot, '..', 'cafeteria-system', 'cafe frontend'),
+    predineDist: path.resolve(repositoryRoot, 'predine-frontend', 'dist'),
+    legacyCafeUploads: path.resolve(repositoryRoot, '..', 'cafeteria-system', 'backend cafe', 'uploads'),
+  });
 });

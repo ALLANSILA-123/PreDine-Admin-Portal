@@ -1,0 +1,8 @@
+{
+  "name": "predine-admin",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start:all": "npm --prefix predine-frontend run build && npm --prefix predine-backend run start"
+  }
+}
